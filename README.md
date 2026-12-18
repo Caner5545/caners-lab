@@ -29,7 +29,6 @@ Zentrales Monitoring- und Infrastruktur-Projekt auf einer Microsoft Azure Ubuntu
 
 ## Screenshots
 
-Füge hier im Repo am besten zwei bis drei Screenshots aus dem Browser ein (z. B. Startseite `/`, Live Health Status `/health` und Uptime Kuma `/status`), etwa im Ordner `docs/`:
 
 ```markdown
 ![Caners-Lab Startseite](docs/startseite.png)
