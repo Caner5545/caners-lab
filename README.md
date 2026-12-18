@@ -31,5 +31,8 @@ Zentrales Monitoring- und Infrastruktur-Projekt auf einer Microsoft Azure Ubuntu
 
 
 ```markdown
-![Caners-Lab Startseite](docs/startseite.png)
+## Screenshots
+
+![Caners-Lab Dashboard](docs/dashboard.png)
 ![Live Health Status](docs/health.png)
+![Uptime Kuma Statusseite](docs/status1.png)
