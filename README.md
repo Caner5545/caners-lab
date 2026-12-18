@@ -30,7 +30,7 @@ Zentrales Monitoring- und Infrastruktur-Projekt auf einer Microsoft Azure Ubuntu
 ## Screenshots
 
 
-```markdown
+markdown
 ## Screenshots
 
 ![Caners-Lab Dashboard](docs/dashboard.png)
