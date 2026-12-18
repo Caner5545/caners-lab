@@ -27,12 +27,12 @@ Zentrales Monitoring- und Infrastruktur-Projekt auf einer Microsoft Azure Ubuntu
 * **Brute-Force-Schutz (Fail2ban):** Überwacht `sshd` und sperrt wiederholte fehlgeschlagene Login-Versuche automatisch.
 * **Reverse Proxy (Nginx):** Bündelt alle Webdienste hinter einer einheitlichen Oberfläche und schützt `/health` per `.htpasswd` (Basic Auth).
 
-## Screenshots
 
 
-markdown
 ## Screenshots
 
 ![Caners-Lab Dashboard](docs/dashboard.png)
+
 ![Live Health Status](docs/health.png)
+
 ![Uptime Kuma Statusseite](docs/status1.png)
