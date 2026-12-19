@@ -29,6 +29,9 @@ Self-Hosted Monitoring- und Reverse-Proxy-Setup auf `caners-lab.me` mit **Nginx*
 - [x] Automatische Sicherheitsupdates (`unattended-upgrades`) geprüft & aktiv
 - [x] UFW-Firewall-Audit durchgeführt & Backend-Ports (`3001`, `8080`) fest auf `127.0.0.1` gebunden (Docker/UFW-Bypass geschlossen)
 - [x] Automatische tägliche Backups per `systemd`-Timer eingerichtet & ersten Testlauf verifiziert
+- [x] Automatische tägliche Backups per `systemd`-Timer eingerichtet, Off-Site-Kopie (SHA-256) & Restore-Test inkl. SQLite-Integrität verifiziert
+
+
 ## Benutzerverwaltung & SSH-Absicherung
 
 Zur Trennung von Rollen (z. B. `labadmin`, `supporter`) und zur Nachvollziehbarkeit von Zugriffen wird für jede Person bzw. Aufgabe ein eigener Linux-Benutzer mit eigenem **Ed25519-SSH-Schlüsselpaar** eingerichtet. Der Passwort- und Root-Login sind serverseitig deaktiviert (`PasswordAuthentication no`, `KbdInteractiveAuthentication no`, `PermitRootLogin no`, `PubkeyAuthentication yes`).
@@ -165,9 +168,6 @@ curl -I https://caners-lab.me/status      # 302 -> /status/status
 curl -I https://caners-lab.me/api/health  # 200 OK
 ```
 
-### 4. Nächste geplante Verbesserungen
-* Automatisierte Backups für Nginx-Konfigurationen und das Uptime-Kuma-Volume
-* Eigener unprivilegierter Service-User mit gezielten `sudoers`-Regeln (und WSGI-Server statt Flask-Dev-Server) für `status-app.service`
 
 
 ## Automatisierte Backups (`systemd`-Timer)
@@ -195,3 +195,27 @@ sudo ls -lh /var/backups/caners-lab/
 ```
 
 > **Hinweis zur 3-2-1-Regel:** Das lokale Archiv schützt vor Fehlkonfigurationen und versehentlichem Löschen, ersetzt aber kein **Off-Site-Backup** bei einem Ausfall der gesamten VM. Dafür sollten Archive regelmäßig extern (z. B. lokal per `scp`/SFTP oder in Cloud-Storage) abgelegt werden.
+
+
+## Off-Site-Backup & Restore-Test (3-2-1-Regel)
+Das Backup wird nicht nur lokal auf der VM vorgehalten, sondern zusätzlich extern gesichert und regelmäßig auf Wiederherstellbarkeit geprüft:
+
+1. **Off-Site-Übertragung:** Archiv über einen geschützten Export-Ordner (`chmod 700` / `chmod 600`) per SFTP/SCP auf ein separates lokales System kopieren und den Export-Ordner auf dem Server anschließend entfernen.
+2. **Integritätsprüfung (SHA-256):** Hash auf Server und Zielsystem abgleichen:
+   ```bash
+   # Server
+   sha256sum ~/backup-export/<archivname>.tar.gz
+   ```
+   ```powershell
+   # Windows PowerShell
+   Get-FileHash "<pfad-zum-archiv>.tar.gz" -Algorithm SHA256
+   ```
+3. **Gefahrloser Restore-Test in `/tmp`:** Entpacken in ein temporäres Verzeichnis (ohne laufende Dienste zu berühren) und SQLite-Integritätsprüfung der Uptime-Kuma-Datenbank:
+   ```bash
+   TEST_DIR=$(mktemp -d /tmp/caners-lab-restore-XXXXXX)
+   LATEST=$(sudo sh -c 'ls -1t /var/backups/caners-lab/caners-lab_*.tar.gz | head -n 1')
+   sudo tar -xzf "$LATEST" -C "$TEST_DIR"
+   sudo python3 -c 'import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); print("SQLite integrity:", c.execute("PRAGMA integrity_check;").fetchall()); c.close()' "$TEST_DIR/var/lib/docker/volumes/uptime-kuma/_data/kuma.db"
+   sudo rm -rf "$TEST_DIR"
+   ```
+   Ergebnis des Tests: Alle gesicherten Verzeichnisse (`/etc/nginx`, `status-app`, Uptime-Kuma-Volume) vollständig, `SQLite integrity: [('ok',)]`.
