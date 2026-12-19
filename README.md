@@ -161,8 +161,8 @@ Beim Audit der lauschenden Ports (`sudo ss -tulpn`) fiel auf, dass beide Backend
 sudo ss -tlnp | grep -E ':(3001|8080)\b'
 # Ergebnis: ausschließlich 127.0.0.1:3001 und 127.0.0.1:8080
 
-curl -I [https://caners-lab.me/status](https://caners-lab.me/status)      # 302 -> /status/status
-curl -I [https://caners-lab.me/api/health](https://caners-lab.me/api/health)  # 200 OK
+curl -I https://caners-lab.me/status      # 302 -> /status/status
+curl -I https://caners-lab.me/api/health  # 200 OK
 ```
 
 ### 4. Nächste geplante Verbesserungen
