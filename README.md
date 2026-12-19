@@ -24,3 +24,18 @@ Self-Hosted Monitoring- und Reverse-Proxy-Setup auf `caners-lab.me` mit **Nginx*
 - [x] TLS aktiv & automatische HTTPS-Weiterleitung eingerichtet
 - [x] Reverse-Proxy-Regeln für Statusseite, Uploads, WebSockets und API verifiziert
 - [x] Eigenes Status-Symbol & Live-Monitore verifiziert
+- [x] SSH-Hardening (Ed25519-Keys, kein Passwort-/Root-Login) & Benutzerverwaltung umgesetzt
+
+## Benutzerverwaltung & SSH-Absicherung
+
+Zur Trennung von Rollen (z. B. `labadmin`, `supporter`) und zur Nachvollziehbarkeit von Zugriffen wird für jede Person bzw. Aufgabe ein eigener Linux-Benutzer mit eigenem **Ed25519-SSH-Schlüsselpaar** eingerichtet. Der Passwort- und Root-Login sind serverseitig deaktiviert (`PasswordAuthentication no`, `KbdInteractiveAuthentication no`, `PermitRootLogin no`, `PubkeyAuthentication yes`).
+
+### 1. SSH-Key lokal erstellen (Windows PowerShell)
+Jeder Zugang erhält eine eigene Key-Datei, damit Zugriffe sauber getrennt und einzeln widerrufbar bleiben.
+
+```powershell
+# Schlüsselpaar erzeugen (z. B. für labadmin oder supporter)
+ssh-keygen -t ed25519 -C "<rolle>-lab" -f "$env:USERPROFILE\.ssh\id_ed25519_<rolle>"
+
+# Öffentlichen Schlüssel anzeigen und kopieren
+Get-Content "$env:USERPROFILE\.ssh\id_ed25519_<rolle>.pub"
