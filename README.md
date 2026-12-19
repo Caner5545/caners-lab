@@ -10,7 +10,7 @@ Zentrales Monitoring- und Infrastruktur-Projekt auf einer Microsoft Azure Ubuntu
 * **Containerisierung:** Docker & Docker Compose
 * **Monitoring:** Uptime Kuma
 * **Sicherheit:** UFW (Firewall), Fail2ban (`sshd`), HTTP Basic Auth für interne Endpunkte
-* **Domain & TLS (vorbereitet):** `caners-lab.me` + Certbot (Let's Encrypt)
+* **Domain & TLS:** `caners-lab.me` + Certbot (Let's Encrypt)
 
 ## Routing & Endpunkte
 
@@ -23,7 +23,7 @@ Zentrales Monitoring- und Infrastruktur-Projekt auf einer Microsoft Azure Ubuntu
 
 ## Sicherheitskonzept
 
-* **Firewall (UFW):** Eingehender Traffic ist standardmäßig blockiert (`deny incoming`). Freigegeben sind nur `22/tcp` (OpenSSH), `80/tcp` (HTTP), `443/tcp` (HTTPS) und aktuell `3001/tcp` (Uptime Kuma).
+* **Firewall (UFW):** Eingehender Traffic ist standardmäßig blockiert (`deny incoming`). Freigegeben sind nur `22/tcp` (OpenSSH), `80/tcp` (HTTP), `443/tcp` (HTTPS) 
 * **Brute-Force-Schutz (Fail2ban):** Überwacht `sshd` und sperrt wiederholte fehlgeschlagene Login-Versuche automatisch.
 * **Reverse Proxy (Nginx):** Bündelt alle Webdienste hinter einer einheitlichen Oberfläche und schützt `/health` per `.htpasswd` (Basic Auth).
 
