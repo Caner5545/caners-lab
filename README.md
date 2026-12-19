@@ -26,6 +26,8 @@ Self-Hosted Monitoring- und Reverse-Proxy-Setup auf `caners-lab.me` mit **Nginx*
 - [x] Eigenes Status-Symbol & Live-Monitore verifiziert
 - [x] SSH-Hardening (Ed25519-Keys, kein Passwort-/Root-Login) & Benutzerverwaltung umgesetzt
 - [x] Rollenverteilung nach *Least Privilege* (Gruppen & `sudoers.d`) eingerichtet und verifiziert
+- [x] Automatische Sicherheitsupdates (`unattended-upgrades`) geprüft & aktiv
+- [x] UFW-Firewall-Audit durchgeführt & Backend-Ports (`3001`, `8080`) fest auf `127.0.0.1` gebunden (Docker/UFW-Bypass geschlossen)
 
 ## Benutzerverwaltung & SSH-Absicherung
 
@@ -107,3 +109,62 @@ echo "supporter ALL=(root) NOPASSWD: /usr/bin/systemctl status nginx, /usr/bin/s
 sudo chmod 440 /etc/sudoers.d/supporter
 sudo visudo -c
 ```
+
+## Updates, Firewall-Audit & Backend-Härtung
+
+### 1. Automatische Sicherheitsupdates (`unattended-upgrades`)
+Die automatische Installation von Sicherheitsupdates wurde verifiziert (`unattended-upgrades.service` ist `active`, Trockenlauf ohne Konflikte oder ausstehenden Neustart):
+
+```bash
+cat /etc/apt/apt.conf.d/20auto-upgrades
+# APT::Periodic::Update-Package-Lists "1";
+# APT::Periodic::Unattended-Upgrade "1";
+
+systemctl is-active unattended-upgrades.service
+sudo unattended-upgrades --dry-run --debug
+```
+
+### 2. UFW-Firewall-Audit
+UFW ist aktiv mit restriktiver Standardrichtlinie (`deny incoming`, `deny routed`, `allow outgoing`). Freigegeben sind ausschließlich SSH und Web-Traffic (IPv4 & IPv6):
+
+* `22/tcp` (`OpenSSH`)
+* `80/tcp` (`Nginx HTTP` → 301-Redirect auf HTTPS)
+* `443/tcp` (`HTTPS`)
+
+Zusätzlich blockt die vorgelagerte **Azure Network Security Group (NSG)** alle nicht freigegebenen Ports von außen (verifiziert per `Test-NetConnection` auf `443` → `True`, `3001` → `False`).
+
+### 3. Finding & Fix: Docker/UFW-Bypass & Loopback-Bindung
+Beim Audit der lauschenden Ports (`sudo ss -tulpn`) fiel auf, dass beide Backends ursprünglich auf allen Schnittstellen (`0.0.0.0` / `[::]`) lauschten:
+
+* **Uptime Kuma (`3001`):** Docker setzt eigene `iptables`-Regeln und umgeht damit UFW standardmäßig. Ein reines UFW-`deny` schützt veröffentlichte Container-Ports auf Host-Ebene nicht.
+* **Healthstatus App (`8080`):** Band ebenfalls auf `0.0.0.0:8080` statt nur lokal.
+
+**Behebung (Defense in Depth):**
+* **Docker Compose (`docker-compose.yml`):** Port-Mapping auf Loopback eingeschränkt und Container neu gestartet (persistentes Volume `uptime-kuma` bleibt erhalten):
+  ```yaml
+  ports:
+    - "127.0.0.1:3001:3001"
+  ```
+  ```bash
+  sudo docker compose up -d
+  ```
+* **Flask Healthstatus App (`status-app.service`):** Bind-Adresse in `app.py` von `0.0.0.0` auf `127.0.0.1` umgestellt und Dienst neu gestartet:
+  ```python
+  app.run(host="127.0.0.1", port=8080)
+  ```
+  ```bash
+  sudo systemctl restart status-app.service
+  ```
+
+**Verifizierung nach dem Fix:**
+```bash
+sudo ss -tlnp | grep -E ':(3001|8080)\b'
+# Ergebnis: ausschließlich 127.0.0.1:3001 und 127.0.0.1:8080
+
+curl -I [https://caners-lab.me/status](https://caners-lab.me/status)      # 302 -> /status/status
+curl -I [https://caners-lab.me/api/health](https://caners-lab.me/api/health)  # 200 OK
+```
+
+### 4. Nächste geplante Verbesserungen
+* Automatisierte Backups für Nginx-Konfigurationen und das Uptime-Kuma-Volume
+* Eigener unprivilegierter Service-User mit gezielten `sudoers`-Regeln (und WSGI-Server statt Flask-Dev-Server) für `status-app.service`
