@@ -25,6 +25,7 @@ Self-Hosted Monitoring- und Reverse-Proxy-Setup auf `caners-lab.me` mit **Nginx*
 - [x] Reverse-Proxy-Regeln für Statusseite, Uploads, WebSockets und API verifiziert
 - [x] Eigenes Status-Symbol & Live-Monitore verifiziert
 - [x] SSH-Hardening (Ed25519-Keys, kein Passwort-/Root-Login) & Benutzerverwaltung umgesetzt
+- [x] Rollenverteilung nach *Least Privilege* (Gruppen & `sudoers.d`) eingerichtet und verifiziert
 
 ## Benutzerverwaltung & SSH-Absicherung
 
@@ -39,3 +40,70 @@ ssh-keygen -t ed25519 -C "<rolle>-lab" -f "$env:USERPROFILE\.ssh\id_ed25519_<rol
 
 # Öffentlichen Schlüssel anzeigen und kopieren
 Get-Content "$env:USERPROFILE\.ssh\id_ed25519_<rolle>.pub"
+```
+
+> **Best Practice im Team:** Der private Schlüssel verlässt niemals das Gerät des jeweiligen Benutzers. Jeder erstellt sein Schlüsselpaar lokal und übermittelt dem Administrator ausschließlich den Public Key (`.pub`).
+
+### 2. Benutzer auf dem Ubuntu-Server anlegen & Key hinterlegen
+```bash
+sudo adduser <benutzer> --disabled-password
+sudo mkdir -p /home/<benutzer>/.ssh
+sudo chmod 700 /home/<benutzer>/.ssh
+printf '%s\n' "<PUBLIC-KEY>" | sudo tee /home/<benutzer>/.ssh/authorized_keys > /dev/null
+sudo chmod 600 /home/<benutzer>/.ssh/authorized_keys
+sudo chown -R <benutzer>:<benutzer> /home/<benutzer>/.ssh
+```
+
+**Fingerprint-Prüfung (Troubleshooting):**
+```bash
+sudo ssh-keygen -lf /home/<benutzer>/.ssh/authorized_keys
+```
+
+### 3. Kurzbefehle über die SSH-Client-Konfiguration (`~/.ssh/config`)
+```powershell
+@"
+
+Host <kurzname>
+    HostName <SERVER-IP>
+    User <benutzer>
+    IdentityFile $env:USERPROFILE\.ssh\id_ed25519_<rolle>
+"@ | Add-Content -Path "$env:USERPROFILE\.ssh\config" -Encoding UTF8
+```
+Verbindungsaufbau anschließend einfach per `ssh <kurzname>`.
+
+### 4. Offboarding (Zugriff entziehen & Benutzer entfernen)
+
+**Option A – Account sofort sperren (Dateien bleiben erhalten):**
+```bash
+sudo mv /home/<benutzer>/.ssh/authorized_keys /home/<benutzer>/.ssh/authorized_keys.disabled
+sudo usermod -L -s /usr/sbin/nologin <benutzer>
+sudo pkill -KILL -u <benutzer>
+```
+
+**Option B – Benutzer vollständig inklusive Home-Verzeichnis löschen:**
+```bash
+sudo pkill -KILL -u <benutzer>
+sudo deluser --remove-home <benutzer>
+```
+
+### 5. Rollenverteilung (Principle of Least Privilege)
+
+Zugriffsrechte werden strikt nach Aufgabenbereich über Linux-Gruppen und gezielte `sudoers`-Regeln vergeben:
+
+| Rolle | Beispiel-User | Gruppen / Rechte | Aufgabenbereich |
+| :--- | :--- | :--- | :--- |
+| **Administrator** | `labadmin` | `sudo` | Updates, Konfiguration, Benutzerverwaltung |
+| **IT-Support** | `supporter` | `adm`, `systemd-journal` + eingeschränkte `sudoers`-Regel | Log-Analyse (`journalctl`), Status-Checks & gezielter Service-Neustart |
+
+```bash
+# Admin-Rechte vergeben
+sudo usermod -aG sudo labadmin
+
+# Support-Rolle: Lesezugriff auf Logs ohne volle Admin-Rechte
+sudo usermod -aG adm,systemd-journal supporter
+
+# Support-Rolle: Gezieltes Recht für Nginx-Status & -Neustart (via /etc/sudoers.d/)
+echo "supporter ALL=(root) NOPASSWD: /usr/bin/systemctl status nginx, /usr/bin/systemctl restart nginx" | sudo tee /etc/sudoers.d/supporter > /dev/null
+sudo chmod 440 /etc/sudoers.d/supporter
+sudo visudo -c
+```
