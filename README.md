@@ -28,7 +28,7 @@ Self-Hosted Monitoring- und Reverse-Proxy-Setup auf `caners-lab.me` mit **Nginx*
 - [x] Rollenverteilung nach *Least Privilege* (Gruppen & `sudoers.d`) eingerichtet und verifiziert
 - [x] Automatische Sicherheitsupdates (`unattended-upgrades`) geprüft & aktiv
 - [x] UFW-Firewall-Audit durchgeführt & Backend-Ports (`3001`, `8080`) fest auf `127.0.0.1` gebunden (Docker/UFW-Bypass geschlossen)
-
+- [x] Automatische tägliche Backups per `systemd`-Timer eingerichtet & ersten Testlauf verifiziert
 ## Benutzerverwaltung & SSH-Absicherung
 
 Zur Trennung von Rollen (z. B. `labadmin`, `supporter`) und zur Nachvollziehbarkeit von Zugriffen wird für jede Person bzw. Aufgabe ein eigener Linux-Benutzer mit eigenem **Ed25519-SSH-Schlüsselpaar** eingerichtet. Der Passwort- und Root-Login sind serverseitig deaktiviert (`PasswordAuthentication no`, `KbdInteractiveAuthentication no`, `PermitRootLogin no`, `PubkeyAuthentication yes`).
@@ -168,3 +168,30 @@ curl -I https://caners-lab.me/api/health  # 200 OK
 ### 4. Nächste geplante Verbesserungen
 * Automatisierte Backups für Nginx-Konfigurationen und das Uptime-Kuma-Volume
 * Eigener unprivilegierter Service-User mit gezielten `sudoers`-Regeln (und WSGI-Server statt Flask-Dev-Server) für `status-app.service`
+
+
+## Automatisierte Backups (`systemd`-Timer)
+
+Ein täglicher `systemd`-Timer sichert alle relevanten Konfigurationen und Daten automatisch in `/var/backups/caners-lab/` (jeweils um `03:00 UTC` / `04:00 MEZ`, `Persistent=true` holt verpasste Läufe nach):
+
+* **Gesicherte Pfade:** `/etc/nginx` (inkl. `.htpasswd`), `/etc/letsencrypt`, `/etc/fail2ban/jail.local`, `/etc/sudoers.d/supporter`, `/etc/systemd/system/status-app.service`, `/home/Caner/caners-lab/docker-compose.yml`, `/home/Caner/status-app`, `/var/lib/docker/volumes/uptime-kuma/_data`
+* **Konsistenz:** Für eine konsistente SQLite-Sicherung stoppt das Skript `uptime-kuma` kurz und startet den Container per `trap` garantiert wieder (auch im Fehlerfall).
+* **Zugriffsschutz & Aufbewahrung:** Backup-Ordner `chmod 700`, Archive `chmod 600` (`root:root`). Ältere Archive als **14 Tage** werden automatisch bereinigt.
+
+**Wichtige Komponenten & Befehle:**
+```bash
+# Skript: /usr/local/sbin/caners-lab-backup.sh
+# Units:  /etc/systemd/system/caners-lab-backup.{service,timer}
+
+# Status & nächsten Lauf prüfen
+systemctl list-timers caners-lab-backup.timer
+
+# Manuelles Backup auslösen & Log prüfen
+sudo systemctl start caners-lab-backup.service
+sudo journalctl -u caners-lab-backup.service -n 10 --no-pager
+
+# Vorhandene Backups anzeigen
+sudo ls -lh /var/backups/caners-lab/
+```
+
+> **Hinweis zur 3-2-1-Regel:** Das lokale Archiv schützt vor Fehlkonfigurationen und versehentlichem Löschen, ersetzt aber kein **Off-Site-Backup** bei einem Ausfall der gesamten VM. Dafür sollten Archive regelmäßig extern (z. B. lokal per `scp`/SFTP oder in Cloud-Storage) abgelegt werden.
