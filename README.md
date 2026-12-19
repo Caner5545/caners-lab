@@ -1,38 +1,26 @@
-# Caners-Lab – Cloud Monitoring & Infrastructure Lab
+# Caners-Lab – Monitoring & Reverse Proxy
 
-Zentrales Monitoring- und Infrastruktur-Projekt auf einer Microsoft Azure Ubuntu-VM, aufgebaut im Rahmen meiner Umschulung zum Fachinformatiker für Systemintegration (FiSi).
+Self-Hosted Monitoring- und Reverse-Proxy-Setup auf `caners-lab.me` mit **Nginx**, **Certbot (Let's Encrypt)**, **Uptime Kuma** und einer **Healthstatus App**.
 
-## Architektur & Stack
+## Architektur & Routing
 
-* **Cloud-Plattform:** Microsoft Azure (Linux VM)
-* **Betriebssystem:** Ubuntu 24.04 LTS
-* **Webserver / Reverse Proxy:** Nginx
-* **Containerisierung:** Docker & Docker Compose
-* **Monitoring:** Uptime Kuma
-* **Sicherheit:** UFW (Firewall), Fail2ban (`sshd`), HTTP Basic Auth für interne Endpunkte
-* **Domain & TLS:** `caners-lab.me` + Certbot (Let's Encrypt)
+- **HTTP → HTTPS:** Port `80` leitet dauerhaft (`301`) auf `https://caners-lab.me` um.
+- **TLS:** Verwaltet über Certbot (Let's Encrypt) auf Port `443`.
+- **Uptime Kuma (`127.0.0.1:3001`):**
+  - `/status` → `302`-Weiterleitung auf `/status/status`
+  - `/status/*` & `/dashboard` → Reverse Proxy mit WebSocket-Unterstützung
+  - `/assets/`, `/upload/`, `/socket.io/`, `/api/status-page/` → Weiterleitung an das lokale Backend
+- **Healthstatus App (`127.0.0.1:8080`):**
+  - `/health` → geschützt per Basic Auth über `/etc/nginx/.htpasswd`
+  - `/api/health` → Weiterleitung an das lokale Backend
 
-## Routing & Endpunkte
+## Sicherheit & Härtung
 
-| Pfad | Funktion | Zugriff |
-| :--- | :--- | :--- |
-| `/` | Dark-Mode-Landingpage (`index.html`) | Öffentlich |
-| `/status` | Öffentliche Statusseite (Uptime Kuma) | Öffentlich |
-| `/health` | Live-Health-Dashboard (Dienste, RAM/Disk, Fail2ban, Docker) | Basic Auth |
-| `/api/health` | JSON-API für automatisierte Statusabfragen | Öffentlich |
+- Die Backend-Ports (`3001`, `8080`) sind **nicht öffentlich** erreichbar; Nginx leitet den Traffic ausschließlich über `127.0.0.1` weiter.
+- Nicht zugeordnete Pfade im Root-Verzeichnis (`/var/www/html`) liefern einen `404`-Fehler zurück.
 
-## Sicherheitskonzept
+## Status
 
-* **Firewall (UFW):** Eingehender Traffic ist standardmäßig blockiert (`deny incoming`). Freigegeben sind nur `22/tcp` (OpenSSH), `80/tcp` (HTTP), `443/tcp` (HTTPS) 
-* **Brute-Force-Schutz (Fail2ban):** Überwacht `sshd` und sperrt wiederholte fehlgeschlagene Login-Versuche automatisch.
-* **Reverse Proxy (Nginx):** Bündelt alle Webdienste hinter einer einheitlichen Oberfläche und schützt `/health` per `.htpasswd` (Basic Auth).
-
-
-
-## Screenshots
-
-![Caners-Lab Dashboard](docs/dashboard.png)
-
-![Live Health Status](docs/health.png)
-
-![Uptime Kuma Statusseite](docs/status1.png)
+- [x] TLS aktiv & automatische HTTPS-Weiterleitung eingerichtet
+- [x] Reverse-Proxy-Regeln für Statusseite, Uploads, WebSockets und API verifiziert
+- [x] Eigenes Status-Symbol & Live-Monitore verifiziert
